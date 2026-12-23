@@ -76,6 +76,29 @@
 
   function work(id) { return ask(OPENALEX + '/' + id + '?select=' + WORK_FIELDS); }
 
+  /* ScienceDirect addresses carry the publisher's item number, not the DOI. Crossref can look
+     it up but is slow. For many journals the DOI is the same number with punctuation, so try
+     that at the same time and take whichever is confirmed first. */
+  async function fromPii(id) {
+    var tries = [ask('https://api.crossref.org/works?rows=1&select=DOI&filter=alternative-id:' + id).then(function (c) {
+      return c && c.message.items[0] ? c.message.items[0].DOI : null;
+    })];
+    var m = id.match(/^S(\d{4})(\d{3}[\dX])(\d{2})(\d{5})([\dX])$/i);
+    if (m) {
+      var guess = '10.1016/S' + m[1] + '-' + m[2] + '(' + m[3] + ')' + m[4] + '-' + m[5];
+      tries.push(work('doi:' + guess).then(function (w) { return w ? guess : null; }));
+    }
+    var asked = false;   // did anyone answer at all?
+    try {
+      return await Promise.any(tries.map(function (t) {
+        return t.then(function (d) { asked = true; if (!d) throw new Error('unknown'); return d; });
+      }));
+    } catch (e) {
+      if (!asked) throw e;
+      return null;
+    }
+  }
+
   /* A comma or bar would be read as filter syntax. */
   function searchable(title) { return encodeURIComponent(norm(title).slice(0, 220)); }
 
@@ -251,10 +274,9 @@
     if (q.kind === 'link') return note('That link has no paper number in it', 'Paste the paper’s title or its DOI instead. The DOI starts with 10. and is usually near the top of the page.');
 
     if (q.kind === 'pii') {
-      var c = await ask('https://api.crossref.org/works?rows=1&select=DOI&filter=alternative-id:' + q.id);
-      var item = c && c.message.items[0];
-      if (!item) return note('That ScienceDirect page isn’t in the index', 'Paste the paper’s title or DOI instead.');
-      q = { kind: 'doi', doi: item.DOI };
+      var doi = await fromPii(q.id);
+      if (!doi) return note('That ScienceDirect page isn’t in the index', 'Paste the paper’s title or DOI instead.');
+      q = { kind: 'doi', doi: doi };
     }
     if (q.kind === 'pmid' || q.kind === 'pmcid') {
       var w = await work(q.kind + ':' + q.id);
@@ -283,9 +305,11 @@
     btn.disabled = true;
     btn.textContent = 'Looking…';
     $('answer').hidden = true;
+    var slow = setTimeout(function () { if (mine === turn) btn.textContent = 'Still looking…'; }, 4000);
     var render = null;
     try { render = await find(raw); }
     catch (e) { if (mine === turn) note('The index did not answer', 'It may be busy, or you may be offline. Try again in a minute.'); }
+    clearTimeout(slow);
     if (mine !== turn) return;   // a newer search took over
     btn.disabled = false;
     btn.textContent = 'Find it';
