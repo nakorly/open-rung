@@ -42,6 +42,12 @@
       return await r.json();
     } finally { clearTimeout(timer); }
   }
+  /* Crossref now and then drops a request that works a moment later. */
+  function twice(job) {
+    return job().catch(function () {
+      return new Promise(function (r) { setTimeout(r, 1200); }).then(job);
+    });
+  }
   function quiet(promise) { return promise.catch(function () { return undefined; }); }
 
   /* ---------- what did they paste? ---------- */
@@ -88,7 +94,7 @@
      it up but is slow. For many journals the DOI is the same number with punctuation, so try
      that at the same time and take whichever is confirmed first. */
   async function fromPii(id) {
-    var tries = [ask('https://api.crossref.org/works?rows=1&select=DOI&filter=alternative-id:' + id).then(function (c) {
+    var tries = [twice(function () { return ask('https://api.crossref.org/works?rows=1&select=DOI&filter=alternative-id:' + id); }).then(function (c) {
       return c && c.message.items[0] ? c.message.items[0].DOI : null;
     })];
     var m = id.match(/^S(\d{4})(\d{3}[\dX])(\d{2})(\d{5})([\dX])$/i);
@@ -220,8 +226,11 @@
       b.textContent = 'Getting it…';
       var ok = false;
       try {
-        var r = await fetch('https://doi.org/' + encodeURIComponent(doi).replace(/%2F/gi, '/'), { headers: { Accept: 'text/x-bibliography; style=apa' }, signal: AbortSignal.timeout(12000) });
-        var text = r.ok ? plain(await r.text()) : '';
+        var text = await twice(async function () {
+          var r = await fetch('https://doi.org/' + encodeURIComponent(doi).replace(/%2F/gi, '/'), { headers: { Accept: 'text/x-bibliography; style=apa' }, signal: AbortSignal.timeout(10000) });
+          if (!r.ok) throw new Error('status ' + r.status);
+          return plain(await r.text());
+        });
         if (text) { await navigator.clipboard.writeText(text); ok = true; }
       } catch (e) { /* said below */ }
       b.disabled = false;
