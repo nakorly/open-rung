@@ -10,7 +10,7 @@ Many papers behind a paywall also have a free copy posted by the author, a unive
 
 ## What you can paste
 
-A DOI, or a link from most publishers, arXiv, PubMed, PubMed Central or ScienceDirect. Titles work too.
+A DOI, or a link from most publishers, arXiv, bioRxiv, PubMed, PubMed Central, ScienceDirect, JSTOR, SSRN or the ACL Anthology. Titles work too.
 
 You can link to a result with `?q=`, for example `?q=10.1038/nature12373`.
 

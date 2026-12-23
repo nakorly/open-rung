@@ -8,7 +8,10 @@
 <meta property="og:title" content="Open Rung">
 <meta property="og:description" content="Find the free, legal copy of a research paper.">
 <meta property="og:type" content="website">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; connect-src https://api.openalex.org https://api.semanticscholar.org https://www.ebi.ac.uk https://api.crossref.org; base-uri 'none'; form-action 'self'">
+<meta property="og:url" content="https://nakorly.github.io/open-rung/">
+<meta property="og:image" content="https://nakorly.github.io/open-rung/preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src data:; connect-src https://api.openalex.org https://api.semanticscholar.org https://www.ebi.ac.uk https://api.crossref.org https://doi.org https://data.crosscite.org; base-uri 'none'; form-action 'self'">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%2311151A'/%3E%3Cpath d='M10 4v24M22 4v24' stroke='%23F6F7F9' stroke-width='3'/%3E%3Cpath d='M10 16h12' stroke='%23FFC400' stroke-width='5'/%3E%3C/svg%3E">
 <style>
 :root {
@@ -52,6 +55,7 @@ form .btn { min-width: 8.5em; padding: 14px 24px; font-size: 1.05rem; }
 .verdict { margin: 0 0 12px; font-weight: 700; }
 .verdict.yes { color: var(--ok); }
 .verdict.no { color: var(--warn); }
+.warnbox { margin: 0 0 16px; padding: 10px 14px; border: 2px solid var(--warn); color: var(--warn); font-weight: 700; }
 .tagline { margin: 0; color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
 .soft { margin: 4px 0 0; color: var(--muted); }
 .small { font-size: 0.9rem; margin-top: 14px; }
@@ -93,7 +97,7 @@ form .btn { min-width: 8.5em; padding: 14px 24px; font-size: 1.05rem; }
       <h2>What it does</h2>
       <p>It asks OpenAlex, Semantic Scholar and Europe PMC which copies are free, and Crossref to recognise some links. It does not unlock paywalls or host any papers. If there is no free copy it says so, and helps you ask the author.</p>
       <h2>Privacy</h2>
-      <p>There is no account, no tracking and no server behind this page. Your search goes straight from your browser to those four indexes.</p>
+      <p>There is no account, no tracking and no server behind this page. Your search goes straight from your browser to those four indexes, and “Copy citation” asks doi.org.</p>
       <h2>One click from any paper</h2>
       <p>Drag this to your bookmarks bar, then click it while you are on a paper’s page.</p>
       <a class="btn" id="bm" href="#">Free copy?</a>

@@ -7,7 +7,7 @@
   'use strict';
 
   var OPENALEX = 'https://api.openalex.org/works';
-  var WORK_FIELDS = 'id,doi,title,publication_year,open_access,locations,authorships';
+  var WORK_FIELDS = 'id,doi,title,publication_year,open_access,is_retracted,locations,authorships';
   var $ = function (id) { return document.getElementById(id); };
 
   /* ---------- small helpers ---------- */
@@ -50,7 +50,8 @@
     var d = raw;
     try { d = decodeURIComponent(raw); } catch (e) { /* keep it */ }
     d = (d.match(/10\.\d{4,9}\/[^\s"<>?#]+/) || [''])[0];
-    return d.replace(/\/(full|abstract|pdf|epdf|meta|html|fulltext|summary)$/i, '').replace(/(\.full)?\.pdf$/i, '').replace(/[).,;\]]+$/, '');
+    return d.replace(/\/(full|abstract|pdf|epdf|meta|html|fulltext|summary)$/i, '').replace(/(\.full)?\.pdf$/i, '').replace(/[).,;\]]+$/, '')
+      .replace(/^(10\.(?:1101|64898)\/.+?)v\d+(?:\.full.*)?$/i, '$1');   // bioRxiv and medRxiv add a version
   }
 
   function readInput(raw) {
@@ -68,6 +69,13 @@
     if (m) return { kind: 'pii', id: m[1] };
     m = s.match(/nature\.com\/articles\/([a-z0-9-]+)/i);
     if (m) return { kind: 'doi', doi: '10.1038/' + m[1] };
+    /* Sites whose addresses hold the last part of the DOI. */
+    m = s.match(/jstor\.org\/stable\/(?:pdf\/)?(\d+)/i);
+    if (m) return { kind: 'doi', doi: '10.2307/' + m[1] };
+    m = s.match(/ssrn\.com\/.*abstract(?:_id)?=(\d+)/i);
+    if (m) return { kind: 'doi', doi: '10.2139/ssrn.' + m[1] };
+    m = s.match(/aclanthology\.org\/([A-Z]\d\d-\d{4}|\d{4}\.[a-z0-9_]+-[a-z0-9]+\.\d+)/i);
+    if (m) return { kind: 'doi', doi: '10.18653/v1/' + m[1] };
     if (/^(https?:\/\/|www\.)\S+$/i.test(s)) return { kind: 'link' };
     return s.length >= 8 ? { kind: 'title', text: s } : null;
   }
@@ -158,6 +166,7 @@
     var w = got[0], s2 = got[1];
     var paper = {
       doi: doi,
+      retracted: !!(w && w.is_retracted),
       title: plain((w && w.title) || (s2 && s2.title) || ''),
       year: (w && w.publication_year) || (s2 && s2.year) || '',
       authors: w ? authorNames(w) : ((s2 && s2.authors) || []).map(function (a) { return a.name; }),
@@ -202,6 +211,31 @@
     return b;
   }
 
+  /* doi.org writes the reference itself, whichever agency registered the paper. */
+  function citeButton(doi) {
+    var label = 'Copy citation';
+    var b = el('button', { class: 'btn', type: 'button', text: label });
+    b.addEventListener('click', async function () {
+      b.disabled = true;
+      b.textContent = 'Getting it…';
+      var ok = false;
+      try {
+        var r = await fetch('https://doi.org/' + encodeURIComponent(doi).replace(/%2F/gi, '/'), { headers: { Accept: 'text/x-bibliography; style=apa' }, signal: AbortSignal.timeout(12000) });
+        var text = r.ok ? plain(await r.text()) : '';
+        if (text) { await navigator.clipboard.writeText(text); ok = true; }
+      } catch (e) { /* said below */ }
+      b.disabled = false;
+      b.textContent = ok ? 'Citation copied (APA)' : 'Could not get it';
+      setTimeout(function () { b.textContent = label; }, 2200);
+    });
+    return b;
+  }
+
+  function wrongLink(p) {
+    var where = 'https://github.com/nakorly/open-rung/issues/new?title=' + encodeURIComponent('Wrong answer for ' + p.doi) + '&body=' + encodeURIComponent('What did it get wrong? If you know of a free, legal copy, paste its link.\n\n');
+    return el('p', { class: 'soft small' }, 'Is this wrong? ', out(where, 'Report it on GitHub', 'plainlink'), '.');
+  }
+
   function letter(p) {
     return 'Dear ' + (p.authors[0] || 'author') + ',\n\nI would like to read your paper “' + p.title + '”' + (p.year ? ' (' + p.year + ')' : '') +
       ', but I do not have access to it. Would you be able to send me a copy?\n\nhttps://doi.org/' + p.doi + '\n\nThank you,\n';
@@ -222,6 +256,7 @@
     var head = [el('p', { class: 'tagline' }, 'DOI ' + p.doi), el('h2', { class: 'title', text: p.title || 'Untitled paper' }), el('p', { class: 'soft', text: cite(p) })];
     var card = el('article', { class: 'card' });
     var acts = el('div', { class: 'acts' });
+    if (p.retracted) card.appendChild(el('p', { class: 'warnbox', text: 'This paper has been retracted. Check why before you rely on it.' }));
 
     if (p.copies.length) {
       card.appendChild(el('p', { class: 'verdict yes', text: p.copies.length === 1 ? 'Free copy found' : p.copies.length + ' free copies found' }));
@@ -229,8 +264,10 @@
       p.copies.slice(0, 5).forEach(function (c, i) {
         acts.appendChild(out(c.url, (c.pdf ? 'PDF' : 'Read') + ' at ' + c.where + ' ↗', i ? 'btn' : 'btn go'));
       });
+      if (/^10\./.test(p.doi)) acts.appendChild(citeButton(p.doi));
       card.appendChild(acts);
       card.appendChild(el('p', { class: 'soft small', text: 'Listed as free by open scholarly indexes. They are occasionally wrong, so if one asks you to pay, try the next.' }));
+      card.appendChild(wrongLink(p));
       show(card);
       return;
     }
@@ -248,7 +285,9 @@
     acts.appendChild(copyButton('Copy an email to the author', letter(p)));
     acts.appendChild(out('https://scholar.google.com/scholar?q=' + encodeURIComponent('"' + p.title + '"'), 'Google Scholar ↗'));
     acts.appendChild(out('https://doi.org/' + p.doi, 'Publisher’s page ↗'));
+    acts.appendChild(citeButton(p.doi));
     card.appendChild(acts);
+    card.appendChild(wrongLink(p));
     show(card, relatedList(p.related));
   }
 
@@ -271,7 +310,7 @@
   async function find(raw) {
     var q = readInput(raw);
     if (!q) return note('Paste a bit more', 'A DOI, a link to the paper, or its title.');
-    if (q.kind === 'link') return note('That link has no paper number in it', 'Paste the paper’s title or its DOI instead. The DOI starts with 10. and is usually near the top of the page.');
+    if (q.kind === 'link') return note('That link has no paper number in it', 'Paste the paper’s title or its DOI instead. The DOI starts with 10. and is usually near the top of the page. The “Free copy?” button below can also read it from the page for you.');
 
     if (q.kind === 'pii') {
       var doi = await fromPii(q.id);
@@ -327,7 +366,9 @@
   Array.prototype.forEach.call(document.querySelectorAll('[data-try]'), function (b) {
     b.addEventListener('click', function () { $('q').value = b.getAttribute('data-try'); go(); });
   });
-  $('bm').setAttribute('href', 'javascript:void(window.open(' + JSON.stringify(location.href.split(/[?#]/)[0] + '?q=') + '+encodeURIComponent((document.querySelector(\'meta[name="citation_doi"]\')||{}).content||location.href)))');
+  /* The bookmark: the DOI the page declares, else one in its address, else the first one it shows. */
+  $('bm').setAttribute('href', 'javascript:' + encodeURIComponent('(function(){var r=/10\\.\\d{4,9}\\/[^\\s"<>?#]+/,m=document.querySelector(\'meta[name="citation_doi" i],meta[name="prism.doi" i],meta[name="dc.identifier" i][content*="10."]\'),u=location.href,t=document.body.innerText.match(r);window.open(' +
+    JSON.stringify(location.href.split(/[?#]/)[0] + '?q=') + '+encodeURIComponent(m&&r.test(m.content)?m.content:r.test(decodeURIComponent(u))?u:t?t[0]:u))})()'));
 
   var start = new URLSearchParams(location.search).get('q');
   if (start) { $('q').value = start; go(); }
